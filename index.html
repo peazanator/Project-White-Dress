@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Word Guess</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Word Guess</h1>
+    <button id="new-game" type="button">New game</button>
+  </header>
+
+  <main>
+    <!-- The 6x5 grid of tiles is built by game.js -->
+    <div id="board" aria-label="Guess board"></div>
+
+    <!-- Short messages like "Not enough letters" or "You win!" -->
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <!-- The on-screen keyboard is built by game.js -->
+    <div id="keyboard" aria-label="Keyboard"></div>
+  </main>
+
+  <script src="words.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
