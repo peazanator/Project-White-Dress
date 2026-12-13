@@ -48,6 +48,7 @@ Facts about this repo, kept up to date as we go.
 - The plan (approved): 1. board you can move pieces on, 2. one complete lesson, 3. puzzle checker script, 4. lesson map + saved progress + celebration, 5. the rest of the lessons (basics, tactics, openings), 6. polish (sounds, mute, screen sizes, putting it online).
 - chess.js **version 0.12.1** is saved in `chess/lib/chess.js`. It's the newest version that works as a plain `<script>` (newer ones need modules, which break when you double-click `index.html`). It uses snake_case names like `game.in_check()` and `game.game_over()`. The same file also works in Node with `require`, for the puzzle checker.
 - Claude works on a cloud computer, so the family opens the app by downloading the branch from GitHub as a ZIP: https://github.com/peazanator/Project-White-Dress/archive/refs/heads/claude/youthful-babbage-jm2i6h.zip, then unzip it and double-click `chess/index.html`. Claude tests changes with Playwright before showing them.
+- The family can also play it right in the Claude app: a private artifact page, slug `ed9c1b13-fbcb-42bc-8e76-15e542d1f28a` (https://claude.ai/artifact/WLnMn6U6xPRADhUE2uowvZ). After each step, republish the `chess/` files there with publish_files (same slug, latest version) so the link always shows the newest version.
 - Decisions made so far (add more as he picks colors, mascot, names and so on):
   - Board colors: **Ocean** (pale sky blue light squares, deep navy dark squares).
   - Pieces: **classic shapes** (♔♕♖♗♘♙), big and bold with an outline.
