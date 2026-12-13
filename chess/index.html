@@ -4,27 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chess Lessons</title>
-  <meta name="claude:search" content="A chess board for two players on one device. Tap a piece to see dots where it can move, then tap a square to move it. Blue ocean-colored board with big classic pieces. It shows check and checkmate.">
-
+  <meta name="claude:search" content="Short chess lessons for beginners. Each lesson explains a piece in a few sentences, then the board shows a step-by-step demo of how it moves. Blue ocean-colored board with big classic pieces, plus a free play board for two players.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <h1>Chess Lessons</h1>
+    <a class="top-link" href="play.html">Free play →</a>
   </header>
 
-  <main>
-    <!-- Tells you whose turn it is, or "Check!" -->
-    <p id="status" role="status" aria-live="polite"></p>
-
+  <main class="lesson">
     <!-- The 64 squares are made by board.js -->
     <div id="board" aria-label="Chess board"></div>
 
-    <button id="new-game" type="button">New game</button>
+    <!-- The lesson's words and the button to go on -->
+    <section class="panel">
+      <h2 id="lesson-title"></h2>
+      <div id="lesson-text" aria-live="polite"></div>
+      <button id="next" class="big-button" type="button"></button>
+    </section>
   </main>
 
   <!-- chess.js knows the rules of chess. It must load first. -->
   <script src="lib/chess.js"></script>
   <script src="board.js"></script>
+  <script src="lessons.js"></script>
+  <script src="lesson.js"></script>
 </body>
 </html>

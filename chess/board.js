@@ -1,15 +1,12 @@
 // ============================================================
-// board.js: draws the chess board and lets you move pieces.
+// board.js: shared code for drawing a chess board.
 //
-// How it works:
-//   1. "game" comes from chess.js. It knows all the rules.
-//   2. We remember which square you tapped ("selected").
-//   3. draw() paints the whole board, based on the game.
-//   4. When you tap a square, onSquareTap() decides what to do,
-//      then calls draw() again.
+// Both pages use it: free play (play.js) and lessons (lesson.js).
+//
+// The two main functions:
+//   drawBoard(...)   paints the board from a chess.js game
+//   tapSquare(...)   handles "tap a piece, then tap a square"
 // ============================================================
-
-// ---------- 1. Settings ----------
 
 // The shape for each kind of piece. Both colors use the solid
 // shapes, and the CSS paints them white or black.
@@ -30,27 +27,26 @@ const PIECE_NAMES = {
 // Columns are called "files" (a to h). Rows are "ranks" (1 to 8).
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
-// ---------- 2. State (what we need to remember) ----------
-
-const game = new Chess(); // a new game, with pieces in their starting spots
-let selected = null;       // the square you tapped, like "e2", or null for none
-let lastMove = null;       // the last move made, so we can light it up
-
-// The parts of the page we change.
-const boardEl = document.getElementById("board");
-const statusEl = document.getElementById("status");
-const newGameButton = document.getElementById("new-game");
-
-// ---------- 3. Drawing ----------
-
-function draw() {
+// ------------------------------------------------------------
+// drawBoard: paints all 64 squares.
+//
+//   boardEl      the <div> to draw in
+//   game         a chess.js game
+//   view         what to light up:
+//                  selected   the tapped square, like "e2"
+//                  lastMove   { from, to } of the last move
+//                  dots       squares to show dots on (optional;
+//                             if missing, we show where the
+//                             selected piece can go)
+//                  spots      extra squares to light up (optional)
+//   onSquareTap  a function to call when a square is tapped
+// ------------------------------------------------------------
+function drawBoard(boardEl, game, view, onSquareTap) {
   boardEl.innerHTML = ""; // wipe the old board
 
-  // Where can the selected piece go? Ask chess.js.
-  const moves = selected ? game.moves({ square: selected, verbose: true }) : [];
-  const targets = moves.map((move) => move.to);
-
-  const checkedKing = game.in_check() ? findKing(game.turn()) : null;
+  const dots = view.dots || (view.selected ? legalTargets(game, view.selected) : []);
+  const spots = view.spots || [];
+  const checkedKing = game.in_check() ? findKing(game, game.turn()) : null;
 
   // Make the 64 squares, starting at the top left (a8).
   for (let rank = 8; rank >= 1; rank--) {
@@ -64,12 +60,14 @@ function draw() {
       button.classList.add((f + rank) % 2 === 0 ? "dark" : "light");
 
       // Highlights
-      if (lastMove && (square === lastMove.from || square === lastMove.to)) {
+      const last = view.lastMove;
+      if (last && (square === last.from || square === last.to)) {
         button.classList.add("last-move");
       }
-      if (square === selected) button.classList.add("selected");
+      if (spots.includes(square)) button.classList.add("spot");
+      if (square === view.selected) button.classList.add("selected");
       if (square === checkedKing) button.classList.add("check");
-      if (targets.includes(square)) {
+      if (dots.includes(square)) {
         button.classList.add("target");
         if (piece) button.classList.add("capture");
       }
@@ -93,8 +91,54 @@ function draw() {
       boardEl.appendChild(button);
     }
   }
+}
 
-  statusEl.textContent = statusMessage();
+// ------------------------------------------------------------
+// tapSquare: what happens when you tap a square.
+//
+// If a piece is selected and the move is legal, it moves.
+// Otherwise, tapping your own piece selects it.
+//
+// It gives back { selected, move }:
+//   selected   the newly selected square (or null)
+//   move       the move that was made (or null if none)
+// ------------------------------------------------------------
+function tapSquare(game, selected, square) {
+  // If a piece is already selected, try to move it here.
+  if (selected) {
+    // chess.js says no (gives back null) if the move breaks the rules.
+    // For now, a pawn that reaches the end always becomes a queen.
+    const move = game.move({ from: selected, to: square, promotion: "q" });
+    if (move) return { selected: null, move: move };
+  }
+
+  // Otherwise, select the piece you tapped (if it's that color's turn).
+  // Tapping the same piece again un-selects it.
+  const piece = game.get(square);
+  if (piece && piece.color === game.turn() && square !== selected) {
+    return { selected: square, move: null };
+  }
+  return { selected: null, move: null };
+}
+
+// ---------- Small helpers ----------
+
+// Where can the piece on this square go? Ask chess.js.
+function legalTargets(game, square) {
+  return game.moves({ square: square, verbose: true }).map((move) => move.to);
+}
+
+// Find the square of a king. color is "w" or "b".
+function findKing(game, color) {
+  for (const file of FILES) {
+    for (let rank = 1; rank <= 8; rank++) {
+      const piece = game.get(file + rank);
+      if (piece && piece.type === "k" && piece.color === color) {
+        return file + rank;
+      }
+    }
+  }
+  return null;
 }
 
 function addCoord(button, kind, text) {
@@ -109,67 +153,3 @@ function describe(square, piece) {
   const color = piece.color === "w" ? "white" : "black";
   return square + ", " + color + " " + PIECE_NAMES[piece.type];
 }
-
-// Find the square of a king. color is "w" or "b".
-function findKing(color) {
-  for (const file of FILES) {
-    for (let rank = 1; rank <= 8; rank++) {
-      const piece = game.get(file + rank);
-      if (piece && piece.type === "k" && piece.color === color) {
-        return file + rank;
-      }
-    }
-  }
-  return null;
-}
-
-function statusMessage() {
-  const player = game.turn() === "w" ? "White" : "Black";
-  const other = game.turn() === "w" ? "Black" : "White";
-
-  if (game.in_checkmate()) return "Checkmate! " + other + " wins! 🎉";
-  if (game.in_stalemate()) return "Stalemate! It's a draw.";
-  if (game.in_draw()) return "It's a draw.";
-  if (game.in_check()) return "Check! " + player + " to move.";
-  return player + " to move";
-}
-
-// ---------- 4. Tapping squares ----------
-
-function onSquareTap(square) {
-  if (game.game_over()) return; // nothing to do once the game ends
-
-  // If a piece is already selected, try to move it here.
-  if (selected) {
-    // chess.js says no (returns null) if the move breaks the rules.
-    // For now, a pawn that reaches the end always becomes a queen.
-    const move = game.move({ from: selected, to: square, promotion: "q" });
-    if (move) {
-      lastMove = move;
-      selected = null;
-      draw();
-      return;
-    }
-  }
-
-  // Otherwise, select the piece you tapped (if it's your turn).
-  // Tapping the same piece again un-selects it.
-  const piece = game.get(square);
-  if (piece && piece.color === game.turn() && square !== selected) {
-    selected = square;
-  } else {
-    selected = null;
-  }
-  draw();
-}
-
-newGameButton.addEventListener("click", () => {
-  game.reset();
-  selected = null;
-  lastMove = null;
-  draw();
-});
-
-// ---------- 5. Start! ----------
-
-draw();

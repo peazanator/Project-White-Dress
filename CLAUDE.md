@@ -52,3 +52,5 @@ Facts about this repo, kept up to date as we go.
 - Decisions made so far (add more as he picks colors, mascot, names and so on):
   - Board colors: **Ocean** (pale sky blue light squares, deep navy dark squares).
   - Pieces: **classic shapes** (♔♕♖♗♘♙), big and bold with an outline.
+  - First lesson (the rook): **Tower Power**.
+  - Solving a puzzle: a **pop-up word** ("Nice!", "Boom!", "Sharp!") appears over the board, then fades.

@@ -11,6 +11,8 @@
   --text: #f4f8ff;
   --button: #ffd166;
   --button-text: #0f1e36;
+  --panel: #1b3563;          /* the lesson text box */
+  --spot: #ffe08a;           /* squares the lesson points at */
 
   /* The board fits the screen, but never gets bigger than 560px. */
   --board-size: min(92vw, 70vh, 560px);
@@ -32,9 +34,31 @@ body {
   text-align: center;
 }
 
+header {
+  position: relative;
+  padding: 0 16px;
+}
+
 header h1 {
   margin: 16px 0 4px;
   font-size: 2rem;
+}
+
+/* The small link in the top corner ("Free play" or "Back to lessons") */
+.top-link {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  font-weight: bold;
+  text-decoration: none;
+}
+.top-link:hover { background: rgba(255, 255, 255, 0.2); }
+
+@media (min-width: 700px) {
+  .top-link { position: absolute; right: 16px; top: 22px; }
 }
 
 #status {
@@ -78,6 +102,7 @@ header h1 {
 .square.dark  { background: var(--dark-square); }
 
 .square.last-move { background: var(--last-move); }
+.square.spot      { background: var(--spot); }
 .square.selected  { background: var(--selected); }
 .square.check     { background: var(--check); }
 
@@ -128,9 +153,50 @@ header h1 {
 .dark .coord  { color: var(--light-square); }
 
 /* ============================================================
+   The lesson page: board and text box side by side
+   (or stacked on narrow screens)
+   ============================================================ */
+.lesson {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  padding: 0 16px 24px;
+}
+
+.lesson #board {
+  margin: 0;
+}
+
+.panel {
+  width: min(100%, 380px);
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: var(--panel);
+  text-align: left;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 1.7rem;
+}
+
+.panel p {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+
+.panel .big-button {
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+/* ============================================================
    Buttons
    ============================================================ */
-button#new-game {
+.big-button {
   margin: 20px 0;
   padding: 14px 32px;
   font-size: 1.3rem;
@@ -142,6 +208,6 @@ button#new-game {
   cursor: pointer;
 }
 
-button#new-game:hover {
+.big-button:hover {
   filter: brightness(1.1);
 }
