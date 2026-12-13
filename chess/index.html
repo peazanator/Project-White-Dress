@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess Lessons</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Chess Lessons</h1>
+  </header>
+
+  <main>
+    <!-- Tells you whose turn it is, or "Check!" -->
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <!-- The 64 squares are made by board.js -->
+    <div id="board" aria-label="Chess board"></div>
+
+    <button id="new-game" type="button">New game</button>
+  </main>
+
+  <!-- chess.js knows the rules of chess. It must load first. -->
+  <script src="lib/chess.js"></script>
+  <script src="board.js"></script>
+</body>
+</html>

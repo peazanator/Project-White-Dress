@@ -1,0 +1,147 @@
+/* ============================================================
+   Colors. Change these to restyle the whole app.
+   ============================================================ */
+:root {
+  --light-square: #cfe8ff;   /* pale sky blue */
+  --dark-square: #2a5a9e;    /* deep navy blue */
+  --selected: #ffd166;       /* the square you tapped */
+  --last-move: #8fd3ff;      /* where the last move came from and went */
+  --check: #ff6b6b;          /* a king in check */
+  --background: #0f1e36;     /* behind the board */
+  --text: #f4f8ff;
+  --button: #ffd166;
+  --button-text: #0f1e36;
+
+  /* The board fits the screen, but never gets bigger than 560px. */
+  --board-size: min(92vw, 70vh, 560px);
+}
+
+/* ============================================================
+   The page
+   ============================================================ */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  text-align: center;
+}
+
+header h1 {
+  margin: 16px 0 4px;
+  font-size: 2rem;
+}
+
+#status {
+  min-height: 1.6em;
+  margin: 8px 0 12px;
+  font-size: 1.4rem;
+  font-weight: bold;
+}
+
+/* ============================================================
+   The board: an 8 by 8 grid of squares
+   ============================================================ */
+#board {
+  display: grid;
+  /* 8 equal columns AND 8 equal rows, so every square is the same size. */
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: var(--board-size);
+  height: var(--board-size);
+  margin: 0 auto;
+  border: 6px solid #0a1528;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  /* The piece size is a fraction of the board size. */
+  font-size: calc(var(--board-size) / 10);
+  line-height: 1;
+}
+
+.square.light { background: var(--light-square); }
+.square.dark  { background: var(--dark-square); }
+
+.square.last-move { background: var(--last-move); }
+.square.selected  { background: var(--selected); }
+.square.check     { background: var(--check); }
+
+/* ---------- The pieces ---------- */
+/* Both colors use the same solid shapes. A thick outline makes them pop. */
+.piece.white {
+  color: #ffffff;
+  text-shadow:
+    -2px -2px 0 #0a1528, 2px -2px 0 #0a1528,
+    -2px  2px 0 #0a1528, 2px  2px 0 #0a1528;
+}
+
+.piece.black {
+  color: #10131c;
+  text-shadow:
+    -2px -2px 0 #e9f3ff, 2px -2px 0 #e9f3ff,
+    -2px  2px 0 #e9f3ff, 2px  2px 0 #e9f3ff;
+}
+
+/* ---------- Dots that show where the piece can go ---------- */
+.square.target::after {
+  content: "";
+  position: absolute;
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(15, 30, 54, 0.45);
+}
+
+/* If you can capture there, show a ring instead of a dot. */
+.square.target.capture::after {
+  width: 88%;
+  height: 88%;
+  background: transparent;
+  border: 5px solid rgba(15, 30, 54, 0.45);
+}
+
+/* ---------- Little letters and numbers on the edges ---------- */
+.coord {
+  position: absolute;
+  font-size: calc(var(--board-size) / 45);
+  font-weight: bold;
+  opacity: 0.8;
+}
+.coord.file { right: 4px; bottom: 2px; }
+.coord.rank { left: 4px; top: 3px; }
+.light .coord { color: var(--dark-square); }
+.dark .coord  { color: var(--light-square); }
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+button#new-game {
+  margin: 20px 0;
+  padding: 14px 32px;
+  font-size: 1.3rem;
+  font-weight: bold;
+  border: none;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--button-text);
+  cursor: pointer;
+}
+
+button#new-game:hover {
+  filter: brightness(1.1);
+}
