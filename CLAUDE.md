@@ -17,7 +17,7 @@ When the user asks this, run it for them:
 3. Run, from the repo root:
    `.venv/bin/python screenshot-tool/shoot.py "<file>" --name <short-run-name>`
    - add `--mobile` if they want 390px mobile captures too
-   - add `--limit 3` (or `--rows 2-4`) for a test run
+   - add `--limit 3` (or `--rows 1-3`; numbers match the file names, first link = 1) for a test run
    - add `--resume` to continue the latest run with the same name (skips rows already OK)
    - `--workers N` changes how many pages run at once (default 3)
 4. Output goes to `screenshot-tool/screenshots/<date>_<time>_<run-name>/` (git-ignored).

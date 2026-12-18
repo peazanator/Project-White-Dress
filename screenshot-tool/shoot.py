@@ -165,6 +165,7 @@ class Row:
     number: int          # row number as shown in Excel / the CSV line number
     url: str             # cleaned URL ("" if the row has none)
     raw_url: str
+    index: int = 0       # position below the header: first data row = 1 (used in file names)
 
 
 @dataclass
@@ -299,7 +300,7 @@ def _read_xlsx(path: Path, forced_col: str | None) -> Sheet:
                     m = re.search(r'HYPERLINK\(\s*"([^"]+)"', cell.value, re.I)
                     if m:
                         raw = m.group(1)
-            rows.append(Row(number=number, url=clean_url(raw), raw_url=raw))
+            rows.append(Row(number=number, url=clean_url(raw), raw_url=raw, index=number - header_row))
         table = [headers] + data
         nums = [header_row] + [header_row + 1 + i for i in range(len(data))]
         return Sheet(path, "xlsx", name, header_row, headers, col, rows, table, nums)
@@ -341,7 +342,7 @@ def _read_csv(path: Path, forced_col: str | None) -> Sheet:
         if not any(v.strip() for v in values):
             continue
         r = values[col] if col < len(values) else ""
-        rows.append(Row(number=header_row + 1 + offset, url=clean_url(r), raw_url=r))
+        rows.append(Row(number=header_row + 1 + offset, url=clean_url(r), raw_url=r, index=offset + 1))
     nums = [header_row] + [header_row + 1 + i for i in range(len(data))]
     return Sheet(path, "csv", None, header_row, headers, col, rows, [headers] + data, nums,
                  csv_dialect=dialect, csv_encoding="utf-8-sig")
@@ -681,13 +682,13 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
         try:
             got = await capture_page(browser, row.url, False, cfg)
             if got["status"] and (got["status"] >= 500 or got["status"] == 429) and attempt < cfg.retries:
-                log.warning("Row %s: HTTP %s, retrying", row.number, got["status"])
+                log.warning("Row %s: HTTP %s, retrying", row.index, got["status"])
                 await asyncio.sleep(3 * (attempt + 1))
                 continue
             break
         except Exception as e:  # noqa: BLE001
             err = friendly_error(e)
-            log.warning("Row %s attempt %d/%d failed: %s", row.number, attempt + 1, cfg.retries + 1, err)
+            log.warning("Row %s attempt %d/%d failed: %s", row.index, attempt + 1, cfg.retries + 1, err)
             got = None
             if attempt < cfg.retries:
                 await asyncio.sleep(3 * (attempt + 1))
@@ -701,11 +702,11 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
 
     when = captured_at()
     if got:
-        name = screenshot_name(row.number, row.url, got["title"])
+        name = screenshot_name(row.index, row.url, got["title"])
         rel = folder / name
         save_png(got["png"], run_dir / rel, {
             "Original URL": row.url, "Final URL": got["final_url"], "Title": got["title"],
-            "Captured At": when, "Spreadsheet Row": str(row.number),
+            "Captured At": when, "Row Number": str(row.index), "Excel Row": str(row.number),
             "HTTP Status": str(got["status"] or ""), "Software": "Screenshot Tool",
         })
         rec.update(file=rel.as_posix(), title=got["title"], final_url=got["final_url"],
@@ -716,7 +717,7 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
         if got["notes"]:
             errors.append("Note: " + "; ".join(got["notes"]))
         if got["consent"]:
-            log.info("Row %s: cookie banner %s", row.number, got["consent"])
+            log.info("Row %s: cookie banner %s", row.index, got["consent"])
     else:
         rec["captured_at"] = when
 
@@ -728,17 +729,17 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
                 mob = await capture_page(browser, row.url, True, cfg)
                 break
             except Exception as e:  # noqa: BLE001
-                log.warning("Row %s mobile attempt %d failed: %s", row.number, attempt + 1, friendly_error(e))
+                log.warning("Row %s mobile attempt %d failed: %s", row.index, attempt + 1, friendly_error(e))
                 if attempt < cfg.retries:
                     await asyncio.sleep(3 * (attempt + 1))
                 else:
                     errors.append("Mobile: " + friendly_error(e))
         if mob:
-            name = screenshot_name(row.number, row.url, got["title"] if got else mob["title"])
+            name = screenshot_name(row.index, row.url, got["title"] if got else mob["title"])
             rel = Path("_mobile") / folder / name
             save_png(mob["png"], run_dir / rel, {
                 "Original URL": row.url, "Final URL": mob["final_url"], "Title": mob["title"],
-                "Captured At": captured_at(), "Spreadsheet Row": str(row.number),
+                "Captured At": captured_at(), "Row Number": str(row.index), "Excel Row": str(row.number),
                 "Viewport": f"{MOBILE_WIDTH}px mobile", "Software": "Screenshot Tool",
             })
             rec["mobile_file"] = rel.as_posix()
@@ -917,7 +918,7 @@ async def run(cfg: Config) -> tuple[Path, dict]:
 
     progress = load_progress(run_dir)
     wanted = parse_row_filter(cfg.rows)
-    rows = [r for r in sheet.rows if wanted is None or r.number in wanted]
+    rows = [r for r in sheet.rows if wanted is None or r.index in wanted]
     if cfg.limit:
         rows = rows[: cfg.limit]
     todo = [r for r in rows if not already_done(progress.get(r.number), r, run_dir, cfg.mobile)]
@@ -956,7 +957,7 @@ async def run(cfg: Config) -> tuple[Path, dict]:
                 try:
                     rec = await capture_row(browser, row, cfg, run_dir, progress.get(row.number))
                 except Exception as e:  # noqa: BLE001  (never let one row stop the run)
-                    log.exception("Row %s crashed", row.number)
+                    log.exception("Row %s crashed", row.index)
                     rec = {"row": row.number, "url": row.url, "result": "Error",
                            "error": friendly_error(e), "captured_at": captured_at()}
                 progress[row.number] = rec
@@ -964,10 +965,10 @@ async def run(cfg: Config) -> tuple[Path, dict]:
                 prog_file.flush()
                 counts[rec["result"]] = counts.get(rec["result"], 0) + 1
                 level = logging.INFO if rec["result"] == "OK" else logging.WARNING
-                log.log(level, "Row %s %s  %s  %s", row.number, rec["result"], row.url or "-",
+                log.log(level, "Row %s %s  %s  %s", row.index, rec["result"], row.url or "-",
                         rec.get("error") or rec.get("file", ""))
                 if rec["result"] == "Error":
-                    bar.write(f"  Row {row.number}: {rec['error'][:110]}")
+                    bar.write(f"  Row {row.index}: {rec['error'][:110]}")
                 bar.update(1)
 
         await asyncio.gather(*[worker() for _ in range(max(1, min(cfg.workers, len(todo) or 1)))])
@@ -1119,7 +1120,7 @@ def main(argv=None) -> None:
     p.add_argument("--workers", type=int, default=3, help="pages captured at the same time (default 3)")
     p.add_argument("--retries", type=int, default=2, help="extra attempts for a failing page (default 2)")
     p.add_argument("--limit", type=int, help="only the first N rows (handy for a test)")
-    p.add_argument("--rows", help='only these spreadsheet rows, e.g. "2-10,15"')
+    p.add_argument("--rows", help='only these rows, counted like the file numbers (first link = 1), e.g. "1-10,15"')
     p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where run folders go")
     p.add_argument("--run-dir", type=Path, help="write into (and resume) this exact run folder")
     p.add_argument("--resume", action="store_true", help="continue the latest run with the same name")
