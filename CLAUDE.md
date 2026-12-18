@@ -27,10 +27,24 @@ When the user asks this, run it for them:
    - add `--limit 3` (or `--rows 1-3`; numbers match the file names, first link = 1) for a test run
    - add `--resume` to continue the latest run with the same name (skips rows already OK)
    - `--workers N` changes how many pages run at once (default 3)
-5. Output goes to `screenshot-tool/screenshots/<date>_<time>_<run-name>/` (git-ignored).
-   Look at one or two screenshots (crop the top) to check for pop-ups or missing images.
-   Zip the run folder (leave out `.progress.jsonl`) and send it with SendUserFile, then
-   summarise OK / Error counts and the error messages from `manifest.csv` in plain English.
+5. Output goes to `screenshot-tool/screenshots/<date>_<time>_<run-name>/` (git-ignored, and the
+   cloud container is temporary). Look at one or two screenshots (crop the top) to check for
+   pop-ups or missing images, then summarise OK / Error counts and the error messages from
+   `manifest.csv` in plain English.
+   **Save every run to the user's Google Drive** (they asked for this), mirroring the folders:
+   - Find the Drive folder titled `Screenshot Tool runs` in My Drive (search by title; create it
+     in `root` if it's gone). Inside it create the run folder, then `<domain>/<section>/`
+     folders (and `_mobile/...` if mobile was captured).
+   - Upload each PNG with `create_file`: `contentMimeType` `image/png`,
+     `disableConversionToGoogleType` true, and `base64Content` set to a file reference
+     `sha256:<sha256 of the file>:<absolute path>` (never paste base64).
+   - Write `<run>/.drive-links.json` mapping each manifest path (e.g.
+     `omnipod.com/_home/0001__home__....png`) to `https://drive.google.com/file/d/<id>/view`, run
+     `.venv/bin/python screenshot-tool/drive_manifest.py <run> <run>/.drive-links.json`, and upload
+     `<run>/manifest-drive.xlsx` titled `manifest` WITHOUT disabling conversion, so it becomes a
+     Google Sheet whose Screenshot links open the images in Drive. Also upload `run.log`.
+   - Give the user the link to the run folder in Drive. For very large runs (100+ screenshots),
+     also offer the zip via SendUserFile, since uploads go one file at a time.
 6. If images are missing, the agent-proxy lines after the run list hosts that were refused. Offer
    to allow the ones that belong to the site itself (its CDN / image hosts, e.g. static01.nyt.com,
    media.cnn.com); ignore ad and tracking hosts. Then do a fresh run (not --resume, since those
@@ -43,4 +57,5 @@ Don't commit screenshot output unless the user asks.
 - `screenshot-tool/shoot.py` – the whole tool (CLI and the pop-up `--gui` mode)
 - `screenshot-tool/Start Screenshot Tool (Mac).command` / `(Windows).bat` – double-click
   launchers that install Python deps into `screenshot-tool/.venv` on first run
+- `screenshot-tool/drive_manifest.py` – makes `manifest-drive.xlsx` with links to the Drive copies
 - `screenshot-tool/How to use this.md` – the owner's plain-English guide; keep it in sync

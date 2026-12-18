@@ -12,7 +12,7 @@ This tool opens every web address in your spreadsheet, takes a picture of the **
    - **Or paste the addresses** straight into your message, one per line.
 3. Type: **"Run the screenshot tool on this."** You can add a run name, for example *"call it june-audit"*. You can also ask for mobile screenshots.
 4. **Approve the websites.** The cloud computer Claude uses can only visit websites you've allowed. When your list has new websites, an approval card pops up. Click **Allow**. You only do this once per website.
-5. Claude runs the tool and sends you back a **zip file** with all the screenshots and the manifest. Download it and double-click it to unzip.
+5. Claude runs the tool and saves everything to your **Google Drive**, in the folder **Screenshot Tool runs**, with one folder per run. Inside each run, the **manifest** opens as a Google Sheet, and clicking a screenshot name opens the picture. Claude sends you the link.
 
 Tip: for a long list, ask Claude to **"test the first 3 rows"** first. That way you can check the results before the full run.
 
