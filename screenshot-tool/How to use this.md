@@ -7,13 +7,16 @@ This tool opens every web address in your spreadsheet, takes a picture of the **
 ## The easy way: ask Claude
 
 1. Open this project in Claude Code (the same place you're reading this).
-2. Drag your spreadsheet (.xlsx or .csv) into the chat.
-3. Type: **"Run the screenshot tool on [file name]."** You can add a run name, for example *"call it june-audit"*. You can also ask for mobile screenshots.
-4. Claude runs it and sends you back a **zip file** with all the screenshots and the manifest. Download it and double-click it to unzip.
+2. Give Claude your list of web addresses, whichever way is easiest:
+   - **Drag a spreadsheet** (.xlsx or .csv) into the chat. It can have any columns you like. Claude finds the one with the web addresses. A plain list with no title row works too.
+   - **Or paste the addresses** straight into your message, one per line.
+3. Type: **"Run the screenshot tool on this."** You can add a run name, for example *"call it june-audit"*. You can also ask for mobile screenshots.
+4. **Approve the websites.** The cloud computer Claude uses can only visit websites you've allowed. When your list has new websites, an approval card pops up. Click **Allow**. You only do this once per website.
+5. Claude runs the tool and sends you back a **zip file** with all the screenshots and the manifest. Download it and double-click it to unzip.
 
-Tip: for a big spreadsheet, ask Claude to **"test the first 3 rows"** first. That way you can check the results before the full run.
+Tip: for a long list, ask Claude to **"test the first 3 rows"** first. That way you can check the results before the full run.
 
-**One thing to know:** the cloud computer Claude uses can only visit websites you've allowed. If rows come back saying *"Connection blocked by the network,"* open the cloud environment menu at the top of the session and click **Edit**. Under **Network access**, either choose full access or add the websites to **Allowed domains**. Then ask Claude to run it again. Rows that already worked are skipped.
+**If you'd rather not approve websites one by one:** open the cloud environment menu at the top of the session and click **Edit**. Under **Network access**, choose full access. After that, any website works.
 
 ---
 

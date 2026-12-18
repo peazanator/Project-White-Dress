@@ -191,6 +191,7 @@ class Sheet:
     table_row_numbers: list[int] = field(default_factory=list)
     csv_dialect: object = None
     csv_encoding: str = "utf-8"
+    synthetic_header: bool = False    # the file had no header row; we made one up ("URL", "Column 2", ...)
 
 
 def _text(v) -> str:
@@ -265,13 +266,34 @@ def _pick_header(rows: list[list[str]]) -> int:
     return 0
 
 
+def _split_header(grid: list[list[str]], h_idx: int, forced_col: str | None):
+    """Return (headers, data, url_col, synthetic). If the 'header' row is really data (it holds
+    web addresses), the file has no header: make one up and keep that row as data."""
+    first = grid[h_idx]
+    if any(looks_like_url(c) for c in first):
+        data = grid[h_idx:]
+        width = max((len(r) for r in data), default=1)
+        while width > 1 and not any(len(r) >= width and r[width - 1].strip() for r in data):
+            width -= 1
+        headers = [f"Column {i + 1}" for i in range(width)]
+        col = find_url_column(headers, data, forced_col)
+        if col is not None:
+            headers[col] = "URL"
+        return headers, data, col, True
+    headers = list(first)
+    while headers and not headers[-1]:
+        headers = headers[:-1]
+    data = grid[h_idx + 1:]
+    return headers, data, find_url_column(headers, data, forced_col), False
+
+
 def read_sheet(path: Path, forced_col: str | None = None) -> Sheet:
     ext = path.suffix.lower()
     if ext in (".xlsx", ".xlsm"):
         return _read_xlsx(path, forced_col)
     if ext in (".csv", ".txt", ".tsv"):
         return _read_csv(path, forced_col)
-    raise SystemExit(f"Sorry, I can only read .xlsx or .csv files (got {path.name}).")
+    raise SystemExit(f"Sorry, I can only read .xlsx, .csv or .txt files (got {path.name}).")
 
 
 def _read_xlsx(path: Path, forced_col: str | None) -> Sheet:
@@ -286,15 +308,14 @@ def _read_xlsx(path: Path, forced_col: str | None) -> Sheet:
         if not grid:
             continue
         h_idx = _pick_header(grid)
-        headers = grid[h_idx]
-        while headers and not headers[-1]:
-            headers = headers[:-1]
-        data = grid[h_idx + 1:]
-        col = find_url_column(headers, data, forced_col)
+        headers, data, col, synthetic = _split_header(grid, h_idx, forced_col)
         last_headers = headers
         if col is None:
             continue
+        # With a made-up header, the manifest gets a header row inserted above the data,
+        # so every data row moves down by one; row numbers below are manifest row numbers.
         header_row = h_idx + 1
+        first_data_sheet_row = h_idx + 1 if synthetic else h_idx + 2
         rows: list[Row] = []
         for offset, values in enumerate(data):
             number = header_row + 1 + offset
@@ -303,7 +324,7 @@ def _read_xlsx(path: Path, forced_col: str | None) -> Sheet:
             raw = values[col] if col < len(values) else ""
             if not looks_like_url(raw):
                 # The cell might show text but carry a hyperlink (or a HYPERLINK formula).
-                cell = ws_l.cell(row=number, column=col + 1)
+                cell = ws_l.cell(row=first_data_sheet_row + offset, column=col + 1)
                 if cell.hyperlink is not None and cell.hyperlink.target:
                     raw = cell.hyperlink.target
                 elif isinstance(cell.value, str) and cell.value.upper().startswith("=HYPERLINK("):
@@ -313,7 +334,8 @@ def _read_xlsx(path: Path, forced_col: str | None) -> Sheet:
             rows.append(Row(number=number, url=clean_url(raw), raw_url=raw, index=number - header_row))
         table = [headers] + data
         nums = [header_row] + [header_row + 1 + i for i in range(len(data))]
-        return Sheet(path, "xlsx", name, header_row, headers, col, rows, table, nums)
+        return Sheet(path, "xlsx", name, header_row, headers, col, rows, table, nums,
+                     synthetic_header=synthetic)
     raise SystemExit(
         "I couldn't find a column of web addresses in this spreadsheet.\n"
         f"Columns I saw: {', '.join(h for h in last_headers if h) or '(none)'}\n"
@@ -338,8 +360,7 @@ def _read_csv(path: Path, forced_col: str | None) -> Sheet:
     if not grid:
         raise SystemExit("That CSV file is empty.")
     h_idx = _pick_header(grid)
-    headers, data = grid[h_idx], grid[h_idx + 1:]
-    col = find_url_column(headers, data, forced_col)
+    headers, data, col, synthetic = _split_header(grid, h_idx, forced_col)
     if col is None:
         raise SystemExit(
             "I couldn't find a column of web addresses in this file.\n"
@@ -355,7 +376,7 @@ def _read_csv(path: Path, forced_col: str | None) -> Sheet:
         rows.append(Row(number=header_row + 1 + offset, url=clean_url(r), raw_url=r, index=offset + 1))
     nums = [header_row] + [header_row + 1 + i for i in range(len(data))]
     return Sheet(path, "csv", None, header_row, headers, col, rows, [headers] + data, nums,
-                 csv_dialect=dialect, csv_encoding="utf-8-sig")
+                 csv_dialect=dialect, csv_encoding="utf-8-sig", synthetic_header=synthetic)
 
 
 # --------------------------------------------------------------------------
@@ -839,6 +860,10 @@ def write_manifests(sheet: Sheet, records: dict[int, dict], run_dir: Path, mobil
     if sheet.kind == "xlsx":
         wb = openpyxl.load_workbook(sheet.path)
         ws = wb[sheet.sheet_name]
+        if sheet.synthetic_header:
+            ws.insert_rows(sheet.header_row)
+            for c_i, h in enumerate(sheet.headers):
+                ws.cell(row=sheet.header_row, column=c_i + 1, value=h).font = Font(bold=True)
         start = ws.max_column + 1
         hdr_src = ws.cell(row=sheet.header_row, column=max(1, len(sheet.headers)))
     else:
@@ -1182,7 +1207,14 @@ def main(argv=None) -> None:
     p.add_argument("--max-height", type=int, default=30000, help="tallest page (px) to capture in full")
     p.add_argument("--headed", action="store_true", help="show the browser window while capturing")
     p.add_argument("--open", action="store_true", help="open the output folder when finished")
+    p.add_argument("--list-sites", action="store_true", help="just print the websites in the list and stop")
     args = p.parse_args(argv)
+
+    if args.list_sites and args.input:
+        sheet = read_sheet(Path(args.input).expanduser(), args.url_column)
+        hosts = sorted({(urlsplit(r.url).hostname or "") for r in sheet.rows if r.url} - {""})
+        print("\n".join(hosts))
+        return
 
     if args.gui or not args.input:
         gui_main(args)
