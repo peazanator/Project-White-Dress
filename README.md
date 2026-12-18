@@ -46,3 +46,8 @@ These are roughly in order of difficulty:
 5. Add a "daily word", so everyone gets the same puzzle each day. (Hint: base the choice on the date instead of `Math.random()`.)
 6. Add a hard mode, where you must reuse any letters you've already found.
 7. Flip the tiles one by one when a guess is revealed.
+
+
+## Screenshot Tool
+
+The `screenshot-tool/` folder holds a tool that takes full-page screenshots of every URL in a spreadsheet. Start with [screenshot-tool/How to use this.md](screenshot-tool/How%20to%20use%20this.md).
