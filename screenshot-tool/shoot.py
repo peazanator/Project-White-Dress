@@ -30,7 +30,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 TOOL_DIR = Path(__file__).resolve().parent
 DEFAULT_OUT = TOOL_DIR / "screenshots"
@@ -450,6 +450,22 @@ def url_filename(url: str, suffix: str = "") -> str:
     return f"{name}{suffix}.png"
 
 
+TITLE_ILLEGAL_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def title_filename(title: str, suffix: str = "") -> str:
+    """The page title as a file name: characters Mac/Windows forbid (/ : ? * " < > | \\) become "_".
+    e.g. "Omnipod | Insulin Pump Therapy, Simplified" -> "Omnipod _ Insulin Pump Therapy, Simplified.png"
+    """
+    name = TITLE_ILLEGAL_CHARS.sub("_", title or "")
+    name = re.sub(r"\s+", " ", name).strip().rstrip(" .").lstrip(" .")
+    name = name or "untitled"
+    room = 180 - len(suffix) - len(".png")
+    if len(name) > room:
+        name = name[:room].rstrip(" ._")
+    return f"{name}{suffix}.png"
+
+
 def screenshot_name(row: int, url: str, title: str) -> str:
     title_slug = slugify(title, 60) or "untitled"
     pslug = path_slug(url)
@@ -539,8 +555,9 @@ class Config:
     nav_timeout: float = 45.0
     idle_timeout: float = 10.0
     max_height: int = 30000
-    name_style: str = "url"           # "url" (file named after the page's URL) or "descriptive"
+    name_style: str = "title"         # "title" (page title), "url" (page URL) or "descriptive"
     duplicate_urls: frozenset = frozenset()
+    claimed: dict = field(default_factory=dict)   # (folder, lower-case name) -> row, to avoid clashes
     limit: int | None = None
     rows: str | None = None
     out_root: Path = DEFAULT_OUT
@@ -751,12 +768,30 @@ def captured_at() -> str:
     return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
-def file_name_for(row: Row, title: str, cfg: "Config") -> str:
+def file_name_for(row: Row, title: str, cfg: "Config", folder: Path) -> str:
     if cfg.name_style == "descriptive":
         return screenshot_name(row.index, row.url, title)
-    # Same URL in several rows: add the row number so the files don't overwrite each other.
-    suffix = f"__row{row.index:04d}" if row.url in cfg.duplicate_urls else ""
-    return url_filename(row.url, suffix)
+    if cfg.name_style == "url":
+        # Same URL in several rows: add the row number so the files don't overwrite each other.
+        suffix = f"__row{row.index:04d}" if row.url in cfg.duplicate_urls else ""
+        return url_filename(row.url, suffix)
+    # Page title. Two pages can share a title (e.g. "Page Not Found"), so if the name is already
+    # taken in this folder by another row, add this row's number. Names compare without case,
+    # as Mac and Windows do.
+    name = title_filename(title)
+    key = (folder.as_posix(), name.lower())
+    if cfg.claimed.get(key, row.number) != row.number:
+        name = title_filename(title, f" (row {row.index})")
+        key = (folder.as_posix(), name.lower())
+    cfg.claimed[key] = row.number
+    return name
+
+
+def drive_title_for(row: Row, title: str, cfg: "Config") -> str:
+    """The name the screenshot gets in Google Drive (no character limits there)."""
+    if cfg.name_style == "title" and title.strip():
+        return re.sub(r"\s+", " ", title).strip()
+    return (row.raw_url or row.url).strip()
 
 
 async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, old: dict | None) -> dict:
@@ -798,8 +833,10 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
                 (run_dir / old[key]).unlink(missing_ok=True)
 
     when = captured_at()
+    desktop_name = ""
     if got:
-        name = file_name_for(row, got["title"], cfg)
+        name = desktop_name = file_name_for(row, got["title"], cfg, folder)
+        rec["drive_title"] = drive_title_for(row, got["title"], cfg)
         rel = folder / name
         save_png(got["png"], run_dir / rel, {
             "Original URL": row.url, "Final URL": got["final_url"], "Title": got["title"],
@@ -832,7 +869,8 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
                 else:
                     errors.append("Mobile: " + friendly_error(e))
         if mob:
-            name = file_name_for(row, got["title"] if got else mob["title"], cfg)
+            name = desktop_name or file_name_for(row, mob["title"], cfg, folder)
+            rec.setdefault("drive_title", drive_title_for(row, mob["title"], cfg))
             rel = Path("_mobile") / folder / name
             save_png(mob["png"], run_dir / rel, {
                 "Original URL": row.url, "Final URL": mob["final_url"], "Title": mob["title"],
@@ -919,7 +957,9 @@ def write_manifests(sheet: Sheet, records: dict[int, dict], run_dir: Path, mobil
         for j, v in enumerate(record_values(rec, mobile)):
             c = ws.cell(row=num, column=start + j, value=v if v != "" else None)
             if j in link_cols and v:
-                c.hyperlink = v  # relative link: works when manifest.xlsx sits in the run folder
+                # Relative link (works when manifest.xlsx sits in the run folder). Spaces and other
+                # special characters are %-encoded so Excel opens the right file.
+                c.hyperlink = quote(v, safe="/")
                 c.style = "Hyperlink"
             if cols[j] == "Result" and v:
                 c.font = Font(bold=True, color="1E7B34" if v == "OK" else ("9C6500" if v == "Skipped" else "C00000"))
@@ -1027,6 +1067,12 @@ async def run(cfg: Config) -> tuple[Path, dict]:
         if r.url:
             seen[r.url] = seen.get(r.url, 0) + 1
     cfg.duplicate_urls = frozenset(u for u, n in seen.items() if n > 1)
+    # File names already used by finished rows (when continuing a run).
+    for r in rows:
+        rec = progress.get(r.number)
+        if rec and already_done(rec, r, run_dir, cfg.mobile) and rec.get("file"):
+            parent, _, fname = rec["file"].rpartition("/")
+            cfg.claimed[(parent, fname.lower())] = r.number
     todo = [r for r in rows if not already_done(progress.get(r.number), r, run_dir, cfg.mobile)]
     skipped = len(rows) - len(todo)
 
@@ -1234,8 +1280,9 @@ def main(argv=None) -> None:
     p.add_argument("--timeout", type=float, default=45, help="seconds to wait for a page to load")
     p.add_argument("--idle-timeout", type=float, default=10, help="seconds to wait for network quiet")
     p.add_argument("--max-height", type=int, default=30000, help="tallest page (px) to capture in full")
-    p.add_argument("--names", choices=["url", "descriptive"], default="url",
-                   help='file names: "url" = the page URL (default); "descriptive" = row__path__title')
+    p.add_argument("--names", choices=["title", "url", "descriptive"], default="title",
+                   help='file names: "title" = the page title (default); "url" = the page URL; '
+                        '"descriptive" = row__path__title')
     p.add_argument("--headed", action="store_true", help="show the browser window while capturing")
     p.add_argument("--open", action="store_true", help="open the output folder when finished")
     p.add_argument("--list-sites", action="store_true", help="just print the websites in the list and stop")

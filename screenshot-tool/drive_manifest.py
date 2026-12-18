@@ -4,8 +4,8 @@ Helpers for saving a run to Google Drive.
 
     python drive_manifest.py plan <run-folder>
         Prints one JSON line per screenshot to upload: its local path, sha256, the Drive
-        folders to put it in, and its Drive title, which is the page's URL exactly as written
-        in the spreadsheet (so images can be matched to rows by URL).
+        folders to put it in, and its Drive title (the page's title, exactly as in its HTML
+        <title>; the URL if the page had no title).
 
     python drive_manifest.py <run-folder> <links.json>
         Makes a copy of the run's manifest.xlsx whose screenshot links open the Drive copies.
@@ -70,7 +70,7 @@ def plan(run_dir: str) -> None:
             continue
     for row in sorted(latest):
         rec = latest[row]
-        title = rec.get("sheet_url") or rec.get("url")
+        title = rec.get("drive_title") or rec.get("sheet_url") or rec.get("url")
         for key in ("file", "mobile_file"):
             rel = rec.get(key)
             if not rel or not (run / rel).exists():
