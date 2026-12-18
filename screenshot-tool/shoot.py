@@ -437,6 +437,19 @@ def path_slug(url: str, maxlen: int = 80) -> str:
     return slug
 
 
+ILLEGAL_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f\s]')
+
+
+def url_filename(url: str, suffix: str = "") -> str:
+    """The page's URL as a file name: characters Mac/Windows forbid (/ : ? * " < > | \\) become "_".
+    e.g. https://www.omnipod.com/what-is-omnipod -> https___www.omnipod.com_what-is-omnipod.png"""
+    name = ILLEGAL_FILENAME_CHARS.sub("_", url.strip()).rstrip(" .")
+    room = 180 - len(suffix) - len(".png")
+    if len(name) > room:  # very long URLs: keep the start, add a short fingerprint so names stay unique
+        name = name[: room - 9] + "_" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:8]
+    return f"{name}{suffix}.png"
+
+
 def screenshot_name(row: int, url: str, title: str) -> str:
     title_slug = slugify(title, 60) or "untitled"
     pslug = path_slug(url)
@@ -526,6 +539,8 @@ class Config:
     nav_timeout: float = 45.0
     idle_timeout: float = 10.0
     max_height: int = 30000
+    name_style: str = "url"           # "url" (file named after the page's URL) or "descriptive"
+    duplicate_urls: frozenset = frozenset()
     limit: int | None = None
     rows: str | None = None
     out_root: Path = DEFAULT_OUT
@@ -736,8 +751,17 @@ def captured_at() -> str:
     return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
+def file_name_for(row: Row, title: str, cfg: "Config") -> str:
+    if cfg.name_style == "descriptive":
+        return screenshot_name(row.index, row.url, title)
+    # Same URL in several rows: add the row number so the files don't overwrite each other.
+    suffix = f"__row{row.index:04d}" if row.url in cfg.duplicate_urls else ""
+    return url_filename(row.url, suffix)
+
+
 async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, old: dict | None) -> dict:
-    rec = {"row": row.number, "url": row.url, "result": "", "file": "", "mobile_file": "",
+    rec = {"row": row.number, "index": row.index, "url": row.url,
+           "sheet_url": (row.raw_url or row.url).strip(), "result": "", "file": "", "mobile_file": "",
            "title": "", "final_url": "", "status": "", "height": "", "captured_at": "", "error": ""}
     if not row.url:
         rec.update(result="Skipped", error="No URL in this row")
@@ -775,7 +799,7 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
 
     when = captured_at()
     if got:
-        name = screenshot_name(row.index, row.url, got["title"])
+        name = file_name_for(row, got["title"], cfg)
         rel = folder / name
         save_png(got["png"], run_dir / rel, {
             "Original URL": row.url, "Final URL": got["final_url"], "Title": got["title"],
@@ -808,7 +832,7 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
                 else:
                     errors.append("Mobile: " + friendly_error(e))
         if mob:
-            name = screenshot_name(row.index, row.url, got["title"] if got else mob["title"])
+            name = file_name_for(row, got["title"] if got else mob["title"], cfg)
             rel = Path("_mobile") / folder / name
             save_png(mob["png"], run_dir / rel, {
                 "Original URL": row.url, "Final URL": mob["final_url"], "Title": mob["title"],
@@ -998,6 +1022,11 @@ async def run(cfg: Config) -> tuple[Path, dict]:
     rows = [r for r in sheet.rows if wanted is None or r.index in wanted]
     if cfg.limit:
         rows = rows[: cfg.limit]
+    seen: dict[str, int] = {}
+    for r in sheet.rows:
+        if r.url:
+            seen[r.url] = seen.get(r.url, 0) + 1
+    cfg.duplicate_urls = frozenset(u for u, n in seen.items() if n > 1)
     todo = [r for r in rows if not already_done(progress.get(r.number), r, run_dir, cfg.mobile)]
     skipped = len(rows) - len(todo)
 
@@ -1205,6 +1234,8 @@ def main(argv=None) -> None:
     p.add_argument("--timeout", type=float, default=45, help="seconds to wait for a page to load")
     p.add_argument("--idle-timeout", type=float, default=10, help="seconds to wait for network quiet")
     p.add_argument("--max-height", type=int, default=30000, help="tallest page (px) to capture in full")
+    p.add_argument("--names", choices=["url", "descriptive"], default="url",
+                   help='file names: "url" = the page URL (default); "descriptive" = row__path__title')
     p.add_argument("--headed", action="store_true", help="show the browser window while capturing")
     p.add_argument("--open", action="store_true", help="open the output folder when finished")
     p.add_argument("--list-sites", action="store_true", help="just print the websites in the list and stop")
@@ -1225,7 +1256,7 @@ def main(argv=None) -> None:
         workers=args.workers, retries=args.retries, nav_timeout=args.timeout,
         idle_timeout=args.idle_timeout, max_height=args.max_height, limit=args.limit, rows=args.rows,
         out_root=args.out.resolve(), run_dir=args.run_dir.resolve() if args.run_dir else None,
-        resume=args.resume, url_column=args.url_column, headed=args.headed,
+        resume=args.resume, url_column=args.url_column, headed=args.headed, name_style=args.names,
     )
     if not cfg.input.exists():
         raise SystemExit(f"File not found: {cfg.input}")

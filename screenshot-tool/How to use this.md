@@ -44,10 +44,10 @@ Each run gets its own folder named with the date, time and run name, for example
 | **One folder per website** | For example `nytimes.com`, split into sections like `_home` (the homepage), `politics` and `section`. |
 | **_mobile** | Only if you asked for mobile screenshots. It has the same layout, with phone-size pictures. |
 
-**File names** look like `0004__politics__cnn-politics-political-news-analysis.png`:
-- **0004** is the row number in your spreadsheet, so the files sort in the same order as your rows.
-- **politics** is the part of the web address after the site name.
-- The last part is the page's title.
+**File names are the page's web address**, so you can match each picture to your own IDs:
+- **In Google Drive**, each picture is named with the web address exactly as it is in your spreadsheet, for example `https://www.omnipod.com/what-is-omnipod`.
+- **In a downloaded copy**, computers don't allow `/` or `:` in file names, so those characters become `_`, for example `https___www.omnipod.com_what-is-omnipod.png`.
+- If the same address appears twice in your list, the second picture gets its row number added, for example `__row0007`, so nothing gets overwritten.
 
 Each picture also stores its web address, title and capture time inside the file.
 

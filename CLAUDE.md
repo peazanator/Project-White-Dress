@@ -27,19 +27,25 @@ When the user asks this, run it for them:
    - add `--limit 3` (or `--rows 1-3`; numbers match the file names, first link = 1) for a test run
    - add `--resume` to continue the latest run with the same name (skips rows already OK)
    - `--workers N` changes how many pages run at once (default 3)
+   - file names are the page URL with `/ : ? * " < > | \` turned into `_`
+     (`https___www.omnipod.com_.png`); a URL listed twice gets `__row0007` added.
+     `--names descriptive` gives the old `0001__path__title.png` style instead.
 5. Output goes to `screenshot-tool/screenshots/<date>_<time>_<run-name>/` (git-ignored, and the
    cloud container is temporary). Look at one or two screenshots (crop the top) to check for
    pop-ups or missing images, then summarise OK / Error counts and the error messages from
    `manifest.csv` in plain English.
    **Save every run to the user's Google Drive** (they asked for this), mirroring the folders:
+   - Run `.venv/bin/python screenshot-tool/drive_manifest.py plan <run>`: one JSON line per
+     screenshot with `folders`, `drive_title`, `path` and `sha256`.
    - Find the Drive folder titled `Screenshot Tool runs` in My Drive (search by title; create it
-     in `root` if it's gone). Inside it create the run folder, then `<domain>/<section>/`
-     folders (and `_mobile/...` if mobile was captured).
-   - Upload each PNG with `create_file`: `contentMimeType` `image/png`,
-     `disableConversionToGoogleType` true, and `base64Content` set to a file reference
-     `sha256:<sha256 of the file>:<absolute path>` (never paste base64).
+     in `root` if it's gone). Inside it create the `folders` path for each file (run folder,
+     `<domain>`, `<section>`, and `_mobile/...` if mobile was captured).
+   - Upload each PNG with `create_file`: **title = `drive_title`** (the page URL exactly as written
+     in the spreadsheet: the user matches images to their IDs by URL, so never change it or add
+     `.png`), `contentMimeType` `image/png`, `disableConversionToGoogleType` true, and
+     `base64Content` set to the file reference `sha256:<sha256>:<path>` (never paste base64).
    - Write `<run>/.drive-links.json` mapping each manifest path (e.g.
-     `omnipod.com/_home/0001__home__....png`) to `https://drive.google.com/file/d/<id>/view`, run
+     `omnipod.com/_home/https___www.omnipod.com_.png`) to `https://drive.google.com/file/d/<id>/view`, run
      `.venv/bin/python screenshot-tool/drive_manifest.py <run> <run>/.drive-links.json`, and upload
      `<run>/manifest-drive.xlsx` titled `manifest` WITHOUT disabling conversion, so it becomes a
      Google Sheet whose Screenshot links open the images in Drive. Also upload `run.log`.

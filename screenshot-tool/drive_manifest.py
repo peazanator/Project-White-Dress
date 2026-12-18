@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """
-Make a copy of a run's manifest.xlsx whose screenshot links open the files in Google Drive.
+Helpers for saving a run to Google Drive.
+
+    python drive_manifest.py plan <run-folder>
+        Prints one JSON line per screenshot to upload: its local path, sha256, the Drive
+        folders to put it in, and its Drive title, which is the page's URL exactly as written
+        in the spreadsheet (so images can be matched to rows by URL).
 
     python drive_manifest.py <run-folder> <links.json>
+        Makes a copy of the run's manifest.xlsx whose screenshot links open the Drive copies.
 
 links.json maps each screenshot's path inside the run folder (as it appears in the
 manifest, e.g. "omnipod.com/_home/0001__home__omnipod.png") to its Google Drive URL.
 Writes <run-folder>/manifest-drive.xlsx, ready to upload to Drive as a Google Sheet.
 """
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -49,7 +56,38 @@ def main(run_dir: str, links_file: str) -> None:
     print(f"Wrote {out} ({changed} links to Drive" + (f", {missing} without a Drive copy" if missing else "") + ")")
 
 
+def plan(run_dir: str) -> None:
+    run = Path(run_dir).resolve()
+    latest = {}
+    prog = run / ".progress.jsonl"
+    if not prog.exists():
+        sys.exit(f"No .progress.jsonl in {run}")
+    for line in prog.read_text(encoding="utf-8").splitlines():
+        try:
+            rec = json.loads(line)
+            latest[int(rec["row"])] = rec
+        except (ValueError, KeyError):
+            continue
+    for row in sorted(latest):
+        rec = latest[row]
+        title = rec.get("sheet_url") or rec.get("url")
+        for key in ("file", "mobile_file"):
+            rel = rec.get(key)
+            if not rel or not (run / rel).exists():
+                continue
+            path = run / rel
+            print(json.dumps({
+                "row": rec.get("index", row), "manifest_path": rel,
+                "folders": [run.name] + rel.split("/")[:-1],
+                "drive_title": title, "path": str(path),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) == 3 and sys.argv[1] == "plan":
+        plan(sys.argv[2])
+    elif len(sys.argv) == 3:
+        main(sys.argv[1], sys.argv[2])
+    else:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
