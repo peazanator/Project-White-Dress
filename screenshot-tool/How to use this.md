@@ -54,7 +54,7 @@ Each picture also stores its web address, title and capture time inside the file
 
 - **One bad link never stops the run.** It's tried 3 times, marked *Error* in the manifest, and the run moves on.
 - **Running the same spreadsheet again** with the same run name lets you *continue* the earlier run. Only rows without a good screenshot are redone.
-- **Cookie pop-ups** are clicked away or hidden automatically, and animations are paused so pictures come out clean.
+- **Cookie pop-ups** are clicked away or hidden automatically. Pop-ups that ask *"Are you a US resident?"* or confirm your age are answered **Yes**. Animations are paused so pictures come out clean.
 - **Very long pages** (over about 30,000 pixels) are captured from the top, and the manifest says so.
 - **"HTTP 403" in the manifest** usually means the website refused automated visitors. The screenshot shows what the site displayed.
 - **Paywalls and logins:** the tool sees what a first-time visitor sees, so sites like the New York Times may show a subscribe message.

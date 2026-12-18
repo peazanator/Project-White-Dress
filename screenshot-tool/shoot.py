@@ -104,6 +104,16 @@ CONSENT_TEXT = re.compile(
     r"agree & close|yes, i agree|got it|ok|okay|i understand)\s*[.!]?\s*$",
     re.I,
 )
+# Region / age "gate" pop-ups (e.g. "Are you a resident of the United States? Yes / No").
+# We only click when the pop-up's text matches GATE_TEXT, so ordinary "Yes" buttons are left alone.
+GATE_TEXT = re.compile(
+    r"(resident of|are you (located|based|visiting) (in|from)|select your (country|region|location)|"
+    r"regional disclaimer|country selection|which country|are you (over|at least) \d\d|"
+    r"\b(18|21)\+|age verification|verify your age|of legal (drinking )?age|date of birth)", re.I)
+GATE_BUTTON = re.compile(
+    r"^\s*(yes|yes,? i am|yes,? i'?m (a resident|over \d\d|\d\d\+?)|i am|i'?m over \d\d|"
+    r"i am (over|at least) \d\d|continue|enter|enter site|confirm|i confirm|united states|usa|us)\s*[.!]?\s*$",
+    re.I)
 CONSENT_FRAME_HINTS = ("consent", "cmp", "privacy", "sourcepoint", "sp_message", "trustarc",
                        "cookielaw", "onetrust", "didomi", "cookie", "gdpr", "usercentrics")
 # Fallback: hide these banner containers if clicking didn't work.
@@ -593,6 +603,44 @@ async def dismiss_consent(page) -> str:
     return ""
 
 
+GATE_JS = """
+({textRe, btnRe}) => {
+  const tr = new RegExp(textRe, 'i'), br = new RegExp(btnRe, 'i');
+  const cands = document.querySelectorAll('button, a, input[type=button], input[type=submit], [role=button]');
+  for (const b of cands) {
+    const label = (b.innerText || b.value || '').trim();
+    if (!label || label.length > 40 || !br.test(label)) continue;
+    const r = b.getBoundingClientRect();
+    const st = getComputedStyle(b);
+    if (r.width === 0 || r.height === 0 || st.visibility === 'hidden' || st.display === 'none') continue;
+    let el = b.parentElement;
+    for (let k = 0; k < 8 && el && el !== document.body; k++, el = el.parentElement) {
+      const t = el.innerText || '';
+      if (t.length > 3000) break;
+      if (tr.test(t)) { b.setAttribute('data-shot-gate', '1'); return label; }
+    }
+  }
+  return '';
+}
+"""
+
+
+async def dismiss_gates(page) -> str:
+    """Answer region/age pop-ups ("Are you a US resident?") with Yes.
+
+    Looks for visible Yes/Continue-style buttons whose surrounding box (a few levels up)
+    asks about country, region or age, so unrelated "Yes" buttons are never clicked."""
+    try:
+        label = await page.evaluate(GATE_JS, {"textRe": GATE_TEXT.pattern, "btnRe": GATE_BUTTON.pattern})
+        if label:
+            await page.locator("[data-shot-gate]").first.click(timeout=2500)
+            await page.wait_for_timeout(800)
+            return f'answered pop-up with "{label}"'
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 async def capture_page(browser: Browser, url: str, mobile: bool, cfg: Config) -> dict:
     """Open one URL and return the screenshot plus details. Raises on failure."""
     b = await browser.get()
@@ -615,6 +663,7 @@ async def capture_page(browser: Browser, url: str, mobile: bool, cfg: Config) ->
 
         await page.add_style_tag(content=DISABLE_MOTION_CSS)
         consent = await dismiss_consent(page)
+        gate = await dismiss_gates(page)
 
         await page.evaluate(SCROLL_JS, {"step": int((MOBILE_HEIGHT if mobile else DESKTOP_HEIGHT) * 0.75),
                                         "delay": 180, "maxMs": 30000, "maxScroll": cfg.max_height})
@@ -626,6 +675,9 @@ async def capture_page(browser: Browser, url: str, mobile: bool, cfg: Config) ->
 
         if not consent:
             consent = await dismiss_consent(page)  # some banners appear late
+        if not gate:
+            gate = await dismiss_gates(page)
+        consent = "; ".join(x for x in (consent, gate) if x)
         await page.add_style_tag(content=HIDE_BANNERS_CSS)
         await page.add_style_tag(content=DISABLE_MOTION_CSS)  # re-apply in case the page replaced styles
         await page.wait_for_timeout(500)
@@ -717,7 +769,7 @@ async def capture_row(browser: Browser, row: Row, cfg: Config, run_dir: Path, ol
         if got["notes"]:
             errors.append("Note: " + "; ".join(got["notes"]))
         if got["consent"]:
-            log.info("Row %s: cookie banner %s", row.index, got["consent"])
+            log.info("Row %s: pop-ups: %s", row.index, got["consent"])
     else:
         rec["captured_at"] = when
 

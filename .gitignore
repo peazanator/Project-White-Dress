@@ -4,3 +4,4 @@ screenshot-tool/screenshots/
 __pycache__/
 *.pyc
 .DS_Store
+screenshot-tool/*.zip
